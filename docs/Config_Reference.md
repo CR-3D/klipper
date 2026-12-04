@@ -2698,6 +2698,48 @@ printer. Use verify_heater sections to change the default settings.
 #   value. The default is 2.
 ```
 
+### [heater_faults]
+
+Non-fatal heater faults (similar to the heater fault handling of
+RepRapFirmware). Without this section every heater error shuts down
+the printer. With it, a heater whose temperature leaves the
+min_temp/max_temp range or which is "not heating at expected rate" is
+switched off and locked, an error is reported and fault_gcode is run
+(by default a running print is paused). After fixing the problem the
+fault is cleared with `RESET_HEATER_FAULT` and the print can be
+resumed. Faults are not stored: a fault that is still present after a
+restart is detected again and has to be cleared again. The range of
+temperature_sensor sections is also checked by the host: an error is
+reported instead of shutting down the printer. Heaters and
+temperature_sensor sections can be disabled until the next restart
+with `DISABLE_HEATER` (for example a defective tool head of an IDEX
+printer). See the [G-Codes](G-Codes.md#heater_faults) document for the
+commands.
+
+Note that the range check is done by the host - the micro-controller
+only enforces the optional hard_max_temp_margin of heaters. The
+micro-controller still switches off a heater if the host stops
+updating it. Sensors that check their range themselves (for example
+thermocouple amplifiers reporting a fault) may still shut down the
+printer.
+
+```
+[heater_faults]
+#fault_gcode:
+#   A list of G-Code commands to execute when a heater faults. The
+#   parameters HEATER (heater name) and REASON are available. The
+#   commands run after the current command has finished. Faults found
+#   during startup run fault_gcode once the printer is ready. The
+#   default pauses a running print (requires [pause_resume]).
+#hard_max_temp_margin: 0
+#   If set to a value above 0, the micro-controller shuts down the
+#   printer when a heater exceeds its max_temp by more than this value
+#   (in Celsius). Note that a disconnected PT100/PT1000 sensor reads an
+#   extremely high temperature and would then also shut down the
+#   printer. The default is 0 (no hard limit, all range errors are
+#   non-fatal).
+```
+
 ### [homing_heaters]
 
 Tool to disable heaters when homing or probing an axis.
