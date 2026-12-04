@@ -1048,6 +1048,16 @@ acceleration above the specified limits. The
 velocity change (in mm/s) of the motor during the junction of two
 moves (the default is 1mm/s).
 
+### [mcu]
+
+#### MCU_RECONNECT
+`MCU_RECONNECT MCU=<mcu_name>`: Reconnect a disconnected non-critical
+micro-controller (see `is_non_critical` in the
+[mcu config section](Config_Reference.md#mcu-my_extra_mcu)). The
+micro-controller is reset if needed, its configuration is sent again
+and the stepper drivers and LEDs on it are initialized again. Its
+motors are disabled. The command waits for all moves to finish.
+
 ### [mcp4018]
 
 The following command is available when a

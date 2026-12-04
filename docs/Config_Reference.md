@@ -72,6 +72,35 @@ pins such as "extra_mcu:ar9" may then be used elsewhere in the config
 ```
 [mcu my_extra_mcu]
 # See the "mcu" section for configuration parameters.
+#is_non_critical: False
+#   If set to True the printer can start and keep running without
+#   this micro-controller (for example an optional filament station).
+#   When it is missing at startup a warning is reported and all
+#   commands for it are discarded. When the connection is lost (or the
+#   micro-controller shuts down) during operation the printer is not
+#   shut down; an error is reported and disconnect_gcode is run. Use
+#   MCU_RECONNECT to bring it back online. To start without the
+#   micro-controller it has to be connected at least once (its data
+#   dictionary is cached, see dictionary_cache). Do not use this for
+#   micro-controllers that control the motion system or heaters that
+#   must be supervised. The default is False.
+#connect_timeout: 10
+#   Time (in seconds) to wait for a non-critical micro-controller at
+#   startup before continuing without it. The default is 10 seconds.
+#reconnect_interval: 0
+#   If set, a disconnected non-critical micro-controller is reconnected
+#   automatically. A connection attempt is made every given number of
+#   seconds while the printer is not printing. The default is 0 (only
+#   reconnect with MCU_RECONNECT).
+#disconnect_gcode:
+#   A list of G-Code commands to execute when a non-critical
+#   micro-controller is lost during operation. The parameters MCU and
+#   REASON are available. The default pauses a running print
+#   (requires [pause_resume]).
+#dictionary_cache:
+#   File used to store the data dictionary of a non-critical
+#   micro-controller. The default is ".mcu_<name>.dict" in the
+#   directory of the printer config file.
 ```
 
 ## Common kinematic settings

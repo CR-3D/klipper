@@ -357,6 +357,11 @@ The following information is available in
   micro-controller architectures and with each code revision.
 - `last_stats.<statistics_name>`: Statistics information on the
   micro-controller connection.
+- `non_critical_disconnected`: True if a non-critical micro-controller
+  is currently disconnected (only available if `is_non_critical` is
+  set).
+- `disconnect_reason`: The reason why a non-critical micro-controller
+  is disconnected or None.
 
 ## motion_report
 
