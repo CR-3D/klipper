@@ -243,7 +243,9 @@ class MCU_I2C:
             self.i2c_write_only_cmd = self.mcu.lookup_command(
                 "i2c_transfer oid=%c write=%*s read_len=%u",
                 cq=self.cmd_queue)
-            if self.mcu.is_fileoutput():
+            if self.mcu.is_fileoutput() and not self.mcu.is_non_critical():
+                # A non-critical mcu may only be offline at startup and
+                # needs the query command once it is connected
                 self.i2c_transfer_cmd = self.mcu.lookup_command(
                     "i2c_transfer oid=%c write=%*s read_len=%u",
                     cq=self.cmd_queue)
@@ -286,6 +288,12 @@ class MCU_I2C:
         if self.async_write_only:
             raise mcu.error("I2C dev is write only")
         cmd = self.i2c_transfer_cmd
+        if self.mcu.is_offline():
+            # Disconnected non-critical mcu - writes are dropped
+            if read_len:
+                raise mcu.error("MCU '%s' is not connected"
+                                % (self.mcu.get_name(),))
+            return
         if self.mcu.is_fileoutput():
             cmd.send([self.oid, write, read_len],
                      minclock=minclock, reqclock=reqclock)
