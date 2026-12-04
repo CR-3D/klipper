@@ -2702,12 +2702,15 @@ printer. Use verify_heater sections to change the default settings.
 
 Non-fatal heater faults (similar to the heater fault handling of
 RepRapFirmware). Without this section every heater error shuts down
-the printer. With it, a heater whose temperature leaves the
-min_temp/max_temp range or which is "not heating at expected rate" is
-switched off and locked, an error is reported and fault_gcode is run
+the printer. With it, a heater whose sensor is outside of the
+min_temp/max_temp range since the start (for example a disconnected
+sensor) or which is "not heating at expected rate" is switched off
+and locked, an error is reported and fault_gcode is run
 (by default a running print is paused). After fixing the problem the
 fault is cleared with `RESET_HEATER_FAULT` and the print can be
-resumed. Faults are not stored: a fault that is still present after a
+resumed. A heater whose sensor already reported a valid temperature
+still shuts down the printer when it leaves the min_temp/max_temp
+range. Faults are not stored: a fault that is still present after a
 restart is detected again and has to be cleared again. The range of
 temperature_sensor sections is also checked by the host: an error is
 reported instead of shutting down the printer. Heaters and

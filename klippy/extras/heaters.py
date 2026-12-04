@@ -31,6 +31,9 @@ class Heater:
         # Fault handling (see heater_faults.py)
         self.fault = None
         self.range_errors = 0
+        # Set once the sensor reported a valid temperature - a range error
+        # after that is not a startup problem and shuts down the printer
+        self.range_valid = False
         self.heater_faults = self.printer.load_object(config, 'heater_faults')
         self.disabled = self.heater_faults.is_disabled(self.name)
         self.check_range = self.heater_faults.setup_heater(
@@ -93,35 +96,44 @@ class Heater:
         #              self.name, value, pwm_time,
         #              self.last_temp, self.last_temp_time, self.target_temp)
     def temperature_callback(self, read_time, temp):
-        fault = None
+        fault, is_fatal = None, False
         with self.lock:
             time_diff = read_time - self.last_temp_time
             self.last_temp = temp
             self.last_temp_time = read_time
             if self.check_range:
-                fault = self._check_range(temp)
+                fault, is_fatal = self._check_range(temp)
             self.control.temperature_update(read_time, temp, self.target_temp)
             temp_diff = temp - self.smoothed_temp
             adj_time = min(time_diff * self.inv_smooth_time, 1.)
             self.smoothed_temp += temp_diff * adj_time
             self.can_extrude = (self.smoothed_temp >= self.min_extrude_temp)
-        if fault is not None:
+        if is_fatal:
+            self.printer.invoke_async_shutdown(
+                "Heater %s %s" % (self.short_name, fault))
+        elif fault is not None:
             self.heater_faults.notify_fault(self, fault)
         #logging.debug("temp: %.3f %f = %f", read_time, temp)
     def _check_range(self, temp):
-        # Host side range check (called with self.lock held)
-        if (self.disabled or self.fault is not None
-            or (temp >= self.min_temp and temp <= self.max_temp)):
+        # Host side range check (called with self.lock held). Returns the
+        # fault reason and whether it is fatal.
+        if self.disabled or self.fault is not None:
             self.range_errors = 0
-            return None
+            return None, False
+        if temp >= self.min_temp and temp <= self.max_temp:
+            self.range_errors = 0
+            self.range_valid = True
+            return None, False
         self.range_errors += 1
         if self.range_errors < RANGE_CHECK_COUNT:
-            return None
+            return None, False
         self.range_errors = 0
         self.fault = "temperature %.1f not in range %.1f:%.1f" % (
             temp, self.min_temp, self.max_temp)
         self.target_temp = 0.
-        return self.fault
+        # Only a sensor that never worked since the start (for example a
+        # disconnected tool head) is a non-fatal fault
+        return self.fault, self.range_valid
     def _handle_shutdown(self):
         self.verify_mainthread_time = -999.
     # Fault handling
@@ -152,6 +164,7 @@ class Heater:
             self.disabled = disabled
             self.fault = None
             self.range_errors = 0
+            self.range_valid = False
             self.target_temp = 0.
     # External commands
     def get_name(self):

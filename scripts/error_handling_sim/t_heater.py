@@ -60,19 +60,10 @@ try:
     h.pump(2)
     r = h.gcode('RESET_HEATER_FAULT HEATER=hotend')
     check('error' not in r and temp(h)['fault'] is None, "reset ok: %s" % r)
-    # over temperature
     r = h.gcode('SET_HEATER_TEMPERATURE HEATER=hotend TARGET=60')
     h.pump(1)
     check('error' not in r and temp(h)['power'] > 0., "heating")
-    h.ctl('main', 'adc PA0 %f' % thermo.adc(300))
-    h.pump(3)
-    st = temp(h)
-    check(st['fault'] is not None and st['target'] == 0.
-          and st['power'] == 0., "overtemp -> fault, off: %s" % st)
-    check(h.info()['state'] == 'ready', "still ready after overtemp")
-    h.ctl('main', 'adc PA0 %f' % thermo.adc(25))
-    h.pump(2)
-    h.gcode('RESET_HEATER_FAULT')
+    h.gcode('SET_HEATER_TEMPERATURE HEATER=hotend TARGET=0')
     # not heating at expected rate
     h.gcode('SET_HEATER_TEMPERATURE HEATER=hotend TARGET=200')
     h.pump(6)
@@ -101,7 +92,13 @@ try:
           "disabled refuses temp")
     h.ctl('main', 'adc PA0 0.9999')
     h.pump(3)
-    check(temp(h)['fault'] is None, "disabled: no fault on open sensor")
+    check(temp(h)['fault'] is None and h.info()['state'] == 'ready',
+          "disabled: no fault on open sensor")
+    h.gcode('ENABLE_HEATER HEATER=hotend')
+    h.pump(3)
+    check(temp(h)['fault'] is not None and h.info()['state'] == 'ready',
+          "enabled with open sensor: soft fault")
+    h.gcode('DISABLE_HEATER HEATER=hotend')
     h.gcode('RESTART')
     time.sleep(1)
     h.wait_state('ready')
@@ -115,20 +112,43 @@ try:
     h.pump(1)
     r = h.gcode('ENABLE_HEATER HEATER=hotend')
     check('error' not in r and not temp(h)['disabled'], "enable ok")
+    h.pump(2)
+    # A sensor that worked before: range errors are fatal
+    h.ctl('main', 'adc PA0 %f' % thermo.adc(300))
+    i = h.wait_state('shutdown')
+    check('Heater hotend temperature 300.0 not in range' in
+          i['state_message'], "runtime overtemp -> shutdown: %s"
+          % i['state_message'][:80])
 finally:
     h.stop()
 
-# 3. hard limit
-h = setup('heat_hard', BASE + HEATER + FAULTS + "hard_max_temp_margin: 20\n")
+# 2b. sensor disconnected during operation -> shutdown
+h = setup('heat_runtime_open', BASE + HEATER + FAULTS)
 try:
     h.wait_state('ready')
-    h.ctl('main', 'adc PA0 %f' % thermo.adc(260))
+    h.pump(2)
+    h.ctl('main', 'adc PA0 0.9999')
+    i = h.wait_state('shutdown')
+    check('Heater hotend temperature' in i['state_message'],
+          "runtime open sensor -> shutdown")
+finally:
+    h.stop()
+
+# 3. hard limit (applies to a sensor that is out of range at startup)
+CFG3 = BASE + HEATER + FAULTS + "hard_max_temp_margin: 20\n"
+h = setup('heat_hard1', CFG3, adc=260)
+try:
+    h.wait_state('ready')
     h.pump(3)
     check(temp(h)['fault'] is not None and h.info()['state'] == 'ready',
-          "260C: soft fault")
-    h.ctl('main', 'adc PA0 %f' % thermo.adc(300))
+          "260C at startup: soft fault")
+finally:
+    h.stop()
+h = setup('heat_hard2', CFG3, adc=300)
+try:
     i = h.wait_state('shutdown')
-    check('ADC out of range' in i['state_message'], "300C: hard shutdown")
+    check('ADC out of range' in i['state_message'],
+          "300C at startup: mcu hard limit")
 finally:
     h.stop()
 
@@ -159,10 +179,6 @@ try:
     st = h.query(['heater_generic pt'])['heater_generic pt']
     check(st['fault'] is not None and h.info()['state'] == 'ready',
           "open PT1000: soft fault: %s" % st)
-    h.ctl('main', 'adc PA0 %f' % thermo.adc(400))
-    h.pump(3)
-    check(h.info()['state'] == 'ready' and temp(h)['fault'] is not None,
-          "margin 0: 400C soft")
     h.ctl('main', 'adc PA4 0.9999')
     h.pump(3)
     q = h.query(['heater_faults'])['heater_faults']
@@ -183,6 +199,7 @@ try:
     check('temperature_sensor chamber' not in q['faults']
           and any('back in range' in r for r in h.responses),
           "sensor back in range")
+    check(h.info()['state'] == 'ready', "temperature_sensor stays soft")
 finally:
     h.stop()
 done()

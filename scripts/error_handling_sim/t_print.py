@@ -40,10 +40,11 @@ try:
     check(h.query(['print_stats'])['print_stats']['state'] == 'printing',
           "resumed")
     check(any('after_wait' in r for r in h.responses), "continues")
+    # The sensor worked before - losing it during the print is fatal
     h.ctl('main', 'adc PA0 0.9999')
-    h.pump(4)
-    check(h.query(['print_stats'])['print_stats']['state'] == 'paused',
-          "paused on sensor fault")
+    i = h.wait_state('shutdown')
+    check('Heater hotend temperature' in i['state_message'],
+          "sensor lost during print -> shutdown")
 finally:
     h.stop()
 done()
