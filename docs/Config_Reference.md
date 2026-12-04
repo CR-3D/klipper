@@ -3002,6 +3002,13 @@ See [sample-macros.cfg](../config/sample-macros.cfg) for a gcode_macro
 that may be used to report pressure and humidity in addition to
 temperature.
 
+A communication error (for example "I2C START NACK") does not shut
+down the printer. An error is reported, the sensor reports a value of
+9999 and the sensor is re-initialized every 5 seconds until it answers
+again. This requires micro-controller code that reports I2C errors to
+the host (older micro-controller code shuts down on I2C errors and has
+to be updated).
+
 ```
 sensor_type: BME280
 #i2c_address:
