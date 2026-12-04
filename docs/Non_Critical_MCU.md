@@ -14,8 +14,9 @@ is_non_critical: True
 #reconnect_interval: 10
 ```
 
-- If it is not available at startup the printer starts without it and
-  a warning is shown. All commands for it are discarded (steppers on
+- If it is not available at startup the printer starts without it. A
+  warning is added to the config warnings and an error (`!! MCU
+  'station' is not connected ...`) is reported on the console. All commands for it are discarded (steppers on
   it can be moved, nothing happens). The micro-controller must have
   been connected at least once, its data dictionary is cached in
   `.mcu_station.dict` next to the printer config.

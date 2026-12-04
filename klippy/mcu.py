@@ -1023,10 +1023,13 @@ class MCUConnectHelper:
         self._clocksync.connect_offline(self._serial)
     def _handle_ready(self):
         if self._offline:
-            self._printer.lookup_object('configfile').runtime_warning(
-                "MCU '%s' is not connected (%s). Running without it, use"
-                " MCU_RECONNECT MCU=%s once it is available."
-                % (self._name, self._offline_reason, self._name))
+            msg = ("MCU '%s' is not connected (%s). Running without it, use"
+                   " MCU_RECONNECT MCU=%s once it is available."
+                   % (self._name, self._offline_reason, self._name))
+            self._printer.lookup_object('configfile').runtime_warning(msg)
+            # Also report it as an error on the console (for hosts that
+            # only watch the gcode output)
+            self._printer.lookup_object('gcode').respond_raw("!! " + msg)
         self._start_reconnect_timer()
     def _start_reconnect_timer(self):
         if self._offline and self._reconnect_interval:

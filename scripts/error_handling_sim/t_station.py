@@ -114,6 +114,7 @@ try:
     check(st['mcu station']['non_critical_disconnected'] is True, "offline at start")
     warns = [w['message'] for w in st['configfile']['warnings']]
     check(any("MCU 'station' is not connected" in w for w in warns), "runtime warning: %s" % warns)
+    check(any(x.startswith("!! MCU 'station' is not connected") for x in h2.responses), "console error at start")
     r = h2.gcode('MANUAL_STEPPER STEPPER=st ENABLE=1\nMANUAL_STEPPER STEPPER=st MOVE=10\nSET_PIN PIN=st_led VALUE=1')
     check('error' not in r, "commands work without station: %s" % r)
     h2.start_mcu('station')
