@@ -291,7 +291,7 @@ class MCU_I2C:
         if self.mcu.is_offline():
             # Disconnected non-critical mcu - writes are dropped
             if read_len:
-                raise mcu.error("MCU '%s' is not connected"
+                raise mcu.error("Non-critical MCU '%s' is not connected"
                                 % (self.mcu.get_name(),))
             return
         if self.mcu.is_fileoutput():

@@ -7,6 +7,8 @@
 #   adc <pin> <value 0..1>    set the adc reading of a pin
 #   i2c_fail <n>              fail the next n i2c transfers (START_NACK)
 #   unplug                    close the pty (mcu disappears)
+#   plug_ahead <s>            plug in again, clock <s> seconds ahead of the
+#                             previous session (power cycled mcu)
 #   plug                      create a new pty (mcu powered up again)
 #   shutdown                  firmware shutdown "Timer too close"
 import sys, os, time, json, zlib, select, tty, struct, errno, logging
@@ -184,6 +186,10 @@ class FakeMCU:
             self.oid_pins[p['oid']] = p['pin']
         elif name == 'query_analog_in':
             oid = p['oid']
+            if ((p['clock'] - self.clock()) & 0xffffffff) >= 0x80000000:
+                # Start clock in the past (like the real firmware)
+                self.do_shutdown("Timer too close")
+                return
             self.analog[oid] = dict(p, next_time=time.monotonic() + 0.1,
                                     invalid=0)
         elif name == 'config_i2c':
@@ -266,6 +272,11 @@ class FakeMCU:
             self.unplug()
         elif parts[0] == 'plug':
             self.plug()
+        elif parts[0] == 'plug_ahead':
+            # Reconnect with a clock that is ahead of the previous session
+            boot = self.boot
+            self.plug()
+            self.boot = boot - float(parts[1])
         elif parts[0] == 'shutdown':
             self.do_shutdown("Timer too close")
     def run(self):

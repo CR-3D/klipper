@@ -3,7 +3,7 @@
 # Copyright (C) 2016-2026  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import sys, os, zlib, logging, math, struct
+import sys, os, re, zlib, logging, math, struct
 import serialhdl, msgproto, pins, chelper, clocksync
 
 class error(Exception):
@@ -391,7 +391,8 @@ class MCU_endstop:
                    triggered=True):
         if self._mcu.is_offline():
             raise self._mcu.get_printer().command_error(
-                "MCU '%s' is not connected" % (self._mcu.get_name(),))
+                "Non-critical MCU '%s' is not connected"
+                % (self._mcu.get_name(),))
         clock = self._mcu.print_time_to_clock(print_time)
         rest_ticks = self._mcu.print_time_to_clock(print_time+rest_time) - clock
         self._rest_ticks = rest_ticks
@@ -1023,8 +1024,9 @@ class MCUConnectHelper:
         self._clocksync.connect_offline(self._serial)
     def _handle_ready(self):
         if self._offline:
-            msg = ("MCU '%s' is not connected (%s). Running without it, use"
-                   " MCU_RECONNECT MCU=%s once it is available."
+            msg = ("Non-critical MCU '%s' is not connected (%s). Running"
+                   " without it, use MCU_RECONNECT MCU=%s once it is"
+                   " available."
                    % (self._name, self._offline_reason, self._name))
             self._printer.lookup_object('configfile').runtime_warning(msg)
             # Also report it as an error on the console (for hosts that
@@ -1063,7 +1065,10 @@ class MCUConnectHelper:
         self._old_sq = None
         self._printer.send_event("mcu:disconnected", self._mcu)
         gcode = self._printer.lookup_object('gcode')
-        gcode.respond_raw("!! MCU '%s' disconnected: %s\n!! Use MCU_RECONNECT"
+        # Note: hosts (e.g. Repetier-Server) treat lines starting with
+        # "!! mcu" as a printer shutdown - don't start messages with "MCU"
+        gcode.respond_raw("!! Non-critical MCU '%s' disconnected: %s\n"
+                          "!! Use MCU_RECONNECT"
                           " MCU=%s once it is available again"
                           % (self._name, reason, self._name))
         self._reactor.register_callback(self._run_disconnect_gcode)
@@ -1170,7 +1175,8 @@ class MCUConnectHelper:
         try:
             self._mcu.reconnect()
         except error as e:
-            raise gcmd.error(str(e))
+            raise gcmd.error("Non-critical MCU '%s' reconnect failed: %s"
+                             % (self._name, e))
 
 # Handle statistics reporting
 class MCUStatsHelper:
@@ -1360,6 +1366,19 @@ class MCUConfigHelper:
         logging.info(move_msg)
         log_info = self._conn_helper.log_info() + "\n" + move_msg
         self._printer.set_rollover_info(self._name, log_info, log=False)
+    def _refresh_query_clocks(self, cmds):
+        # Periodic query commands (adc, buttons, ...) contain an absolute
+        # start clock (see get_query_slot) that is only valid for the
+        # connection the config was built for - recalculate it
+        out = []
+        for cmd in cmds:
+            m = re.search(r' clock=(\d+)', cmd)
+            o = re.search(r' oid=(\d+)', cmd)
+            if m is not None and o is not None:
+                clock = self.get_query_slot(int(o.group(1)))
+                cmd = cmd[:m.start(1)] + str(clock) + cmd[m.end(1):]
+            out.append(cmd)
+        return out
     def reconfigure(self):
         # Send the (already finalized) config to a reconnected non-critical
         # mcu - returns False if the mcu has to be reset first
@@ -1367,7 +1386,8 @@ class MCUConfigHelper:
         if params['is_config'] or params['is_shutdown']:
             return False
         logging.info("Sending MCU '%s' printer configuration...", self._name)
-        self._send_cfg_init_commands(self._config_cmds + self._init_cmds)
+        self._send_cfg_init_commands(
+            self._config_cmds + self._refresh_query_clocks(self._init_cmds))
         params = self._serial.send_with_response('get_config', 'config')
         if not params['is_config']:
             raise error("Unable to configure MCU '%s'" % (self._name,))

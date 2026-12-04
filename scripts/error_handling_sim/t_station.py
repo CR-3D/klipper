@@ -1,4 +1,5 @@
 from common import *
+import re
 STATION = """
 [mcu station]
 serial: /tmp/klipper_host_fake_station_%d
@@ -32,6 +33,11 @@ path: @DIR@/gcodes
 CFG = BASE + STATION
 def flog(h, m):
     return h.flog(m)
+# Lines that Repetier-Server treats as a printer shutdown (Klipper.xml)
+SERVER_SHUTDOWN = re.compile(r"^// Klipper state: Shutdown|^!! Shutdown|^!! mcu", re.I)
+def check_no_server_shutdown(h):
+    bad = [l for r in h.responses for l in r.split("\n") if SERVER_SHUTDOWN.match(l)]
+    check(not bad, "no server shutdown messages: %s" % bad)
 def st_status(h):
     return h.query(['mcu station'])['mcu station']
 
@@ -62,11 +68,14 @@ try:
     r = h.gcode('MANUAL_STEPPER STEPPER=st MOVE=25')
     check('error' not in r, "move after failed reconnect: %s" % r)
     # 2. reconnect
-    h.ctl('station', 'plug')
+    # (power cycled station - its clock differs from the old session)
+    h.ctl('station', 'plug_ahead 10')
     time.sleep(0.5)
     r = h.gcode('MCU_RECONNECT MCU=station', timeout=30)
     check(r is not None and 'error' not in r, "reconnect ok: %s" % r)
-    check(st_status(h)['non_critical_disconnected'] is False, "station online again")
+    h.pump(1)
+    st = st_status(h)
+    check(st['non_critical_disconnected'] is False, "station online again: %s" % st.get('disconnect_reason'))
     check('finalize_config' in flog(h, 'station').split('plugged')[-1], "config resent")
     r = h.gcode('MANUAL_STEPPER STEPPER=st ENABLE=1\nMANUAL_STEPPER STEPPER=st MOVE=0')
     check('error' not in r, "move after reconnect: %s" % r)
@@ -97,6 +106,7 @@ try:
     ps = h.query(['print_stats'])['print_stats']
     check(ps['state'] == 'paused', "print paused on disconnect: %s" % ps['state'])
     h.gcode('CANCEL_PRINT')
+    check_no_server_shutdown(h)
 finally:
     h.stop()
 print("\n".join(h.responses[-12:]))
@@ -114,7 +124,7 @@ try:
     check(st['mcu station']['non_critical_disconnected'] is True, "offline at start")
     warns = [w['message'] for w in st['configfile']['warnings']]
     check(any("MCU 'station' is not connected" in w for w in warns), "runtime warning: %s" % warns)
-    check(any(x.startswith("!! MCU 'station' is not connected") for x in h2.responses), "console error at start")
+    check(any(x.startswith("!! Non-critical MCU 'station' is not connected") for x in h2.responses), "console error at start")
     r = h2.gcode('MANUAL_STEPPER STEPPER=st ENABLE=1\nMANUAL_STEPPER STEPPER=st MOVE=10\nSET_PIN PIN=st_led VALUE=1')
     check('error' not in r, "commands work without station: %s" % r)
     h2.start_mcu('station')
@@ -128,6 +138,7 @@ try:
     h2.pump(2)
     t = h2.query(['temperature_sensor st_mcu'])['temperature_sensor st_mcu']['temperature']
     check(10. < t < 80., "station mcu temperature calibrated after late connect: %s" % t)
+    check_no_server_shutdown(h2)
 finally:
     h2.stop()
 print("\n".join(h2.responses[-6:]))
